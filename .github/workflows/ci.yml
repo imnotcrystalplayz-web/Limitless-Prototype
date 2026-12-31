@@ -1,23 +1,23 @@
-name: Rust CI
+name: C++ CI
 
 on:
   push:
-    branches: [main]
+    branches: [Limitless-Prototype-Center]
   pull_request:
+    branches: [Limitless-Prototype-Center]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  test:
+  build-and-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
-      - name: Check formatting
-        run: cargo fmt --all -- --check
-      - name: Run tests
-        run: cargo test --workspace --all-targets
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build --build-config Release --output-on-failure
