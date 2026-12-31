@@ -5,6 +5,7 @@
 #include <map>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -227,20 +228,7 @@ private:
             while (true) {
                 skip_space();
                 if (!at_end() && source_[pos_] == ']') break;
-                if (!consume_word("CONTENT")) {
-                    error("Expected CONTENT inside SUBCONTENT.");
-                    return false;
-                }
-                int content_id = 0;
-                if (!number(content_id)) {
-                    error("Expected a numeric identifier after CONTENT.");
-                    return false;
-                }
-                Node content;
-                content.kind = "CONTENT";
-                content.id = content_id;
-                if (!parse_entry(content.children)) return false;
-                subcontent.children.push_back(std::move(content));
+                if (!parse_entry(subcontent.children)) return false;
             }
             if (!close_square()) return false;
             container.children.push_back(std::move(subcontent));
