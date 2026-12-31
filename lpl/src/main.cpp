@@ -1,5 +1,3 @@
-#include <array>
-#include <charconv>
 #include <cctype>
 #include <fstream>
 #include <iostream>
@@ -7,208 +5,259 @@
 #include <map>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <vector>
 
 namespace {
 
-struct CheckResult {
-    bool valid = true;
-    std::vector<std::string> errors;
-    std::vector<int> content_ids;
-    std::map<std::string, std::size_t> declaration_counts;
+struct Node {
+    std::string kind;
+    int id = 0;
+    std::string name;
+    std::string payload;
+    std::vector<Node> children;
 };
 
-bool is_identifier_start(char value) {
-    const auto byte = static_cast<unsigned char>(value);
-    return std::isalpha(byte) != 0 || value == '_';
-}
+class Parser {
+public:
+    explicit Parser(std::string source) : source_(std::move(source)) {}
 
-bool is_identifier_part(char value) {
-    const auto byte = static_cast<unsigned char>(value);
-    return std::isalnum(byte) != 0 || value == '_';
-}
+    bool parse(std::vector<Node>& nodes) {
+        while (true) {
+            skip_space();
+            if (at_end()) return errors_.empty() && !nodes.empty();
 
-bool is_known_declaration(std::string_view word) {
-    static constexpr std::array<std::string_view, 9> declarations{
-        "TEXT", "IMAGE", "VIDEO", "AUDIO", "FOLDER",
-        "ARCHIVE", "FRAME", "SUBCONTENT", "CONTENT"
-    };
-
-    for (const auto declaration : declarations) {
-        if (word == declaration) {
-            return true;
-        }
-    }
-    return false;
-}
-
-void record_declaration(
-    std::string_view word,
-    std::string_view source,
-    std::size_t after_word,
-    CheckResult& result
-) {
-    std::size_t cursor = after_word;
-
-    while (cursor < source.size() &&
-           std::isspace(static_cast<unsigned char>(source[cursor])) != 0) {
-        ++cursor;
-    }
-
-    const std::size_t number_start = cursor;
-    while (cursor < source.size() &&
-           std::isdigit(static_cast<unsigned char>(source[cursor])) != 0) {
-        ++cursor;
-    }
-
-    if (number_start == cursor) {
-        result.valid = false;
-        result.errors.emplace_back(
-            "Expected a numeric identifier after " + std::string(word) + "."
-        );
-        return;
-    }
-
-    int identifier = 0;
-    const char* first = source.data() + number_start;
-    const char* last = source.data() + cursor;
-    const auto parsed = std::from_chars(first, last, identifier);
-
-    if (parsed.ec != std::errc{} || parsed.ptr != last) {
-        result.valid = false;
-        result.errors.emplace_back(
-            "Invalid numeric identifier after " + std::string(word) + "."
-        );
-        return;
-    }
-
-    if (word == "CONTENT") {
-        result.content_ids.push_back(identifier);
-    } else {
-        ++result.declaration_counts[std::string(word)];
-    }
-}
-
-CheckResult check_structure(std::string_view source) {
-    CheckResult result;
-    std::vector<char> bracket_stack;
-
-    bool inside_string = false;
-    bool escaped = false;
-    std::size_t brace_depth = 0;
-
-    for (std::size_t i = 0; i < source.size();) {
-        const char current = source[i];
-
-        // Payload blocks are opaque: their contents are not interpreted.
-        // Nested braces are counted so a payload may contain brace-delimited data.
-        if (brace_depth > 0) {
-            if (current == '{') {
-                ++brace_depth;
-            } else if (current == '}') {
-                --brace_depth;
+            if (!consume_word("CONTENT")) {
+                error("Expected CONTENT at the start of a content entry.");
+                return false;
             }
-            ++i;
-            continue;
-        }
 
-        if (inside_string) {
-            if (escaped) {
-                escaped = false;
-            } else if (current == '\\') {
-                escaped = true;
-            } else if (current == '"') {
-                inside_string = false;
+            int content_id = 0;
+            if (!number(content_id)) {
+                error("Expected a numeric identifier after CONTENT.");
+                return false;
             }
-            ++i;
-            continue;
-        }
 
-        if (current == '"') {
-            inside_string = true;
-            ++i;
-            continue;
-        }
+            Node content;
+            content.kind = "CONTENT";
+            content.id = content_id;
 
-        if (current == '{') {
-            brace_depth = 1;
-            ++i;
-            continue;
+            if (!parse_entry(content.children)) return false;
+            nodes.push_back(std::move(content));
         }
+    }
 
-        if (current == '}') {
-            result.valid = false;
-            result.errors.emplace_back(
-                "Found a closing brace without an opening brace."
-            );
-            ++i;
-            continue;
+    const std::vector<std::string>& errors() const { return errors_; }
+
+private:
+    std::string source_;
+    std::size_t pos_ = 0;
+    std::vector<std::string> errors_;
+
+    bool at_end() const { return pos_ >= source_.size(); }
+
+    void skip_space() {
+        while (!at_end() &&
+               std::isspace(static_cast<unsigned char>(source_[pos_])) != 0) ++pos_;
+    }
+
+    void error(const std::string& message) {
+        errors_.push_back(message + " (byte " + std::to_string(pos_) + ")");
+    }
+
+    bool consume_word(std::string_view expected) {
+        skip_space();
+        if (source_.compare(pos_, expected.size(), expected) != 0) return false;
+        const std::size_t end = pos_ + expected.size();
+        if (end < source_.size() &&
+            (std::isalnum(static_cast<unsigned char>(source_[end])) || source_[end] == '_')) {
+            return false;
         }
+        pos_ = end;
+        return true;
+    }
 
-        if (current == '[') {
-            bracket_stack.push_back('[');
-            ++i;
-            continue;
+    bool number(int& value) {
+        skip_space();
+        const std::size_t start = pos_;
+        while (!at_end() &&
+               std::isdigit(static_cast<unsigned char>(source_[pos_])) != 0) ++pos_;
+        if (start == pos_) return false;
+        try {
+            value = std::stoi(source_.substr(start, pos_ - start));
+        } catch (...) {
+            error("Numeric identifier is outside the supported range.");
+            return false;
         }
+        return true;
+    }
 
-        if (current == ']') {
-            if (bracket_stack.empty()) {
-                result.valid = false;
-                result.errors.emplace_back(
-                    "Found a closing square bracket without an opening bracket."
-                );
+    bool quoted(std::string& value) {
+        skip_space();
+        if (at_end() || source_[pos_] != '"') return false;
+        ++pos_;
+        while (!at_end()) {
+            char c = source_[pos_++];
+            if (c == '"') return true;
+            if (c == '\\' && !at_end()) {
+                value.push_back(source_[pos_++]);
             } else {
-                bracket_stack.pop_back();
+                value.push_back(c);
             }
-            ++i;
-            continue;
+        }
+        error("Quoted name was not closed.");
+        return false;
+    }
+
+    bool payload(std::string& value) {
+        skip_space();
+        if (at_end() || source_[pos_] != '{') {
+            error("Expected a braced payload block.");
+            return false;
+        }
+        const std::size_t begin = ++pos_;
+        std::size_t depth = 1;
+        while (!at_end()) {
+            const char c = source_[pos_++];
+            if (c == '{') ++depth;
+            if (c == '}' && --depth == 0) {
+                value = source_.substr(begin, pos_ - begin - 1);
+                return true;
+            }
+        }
+        error("Braced payload block was not closed.");
+        return false;
+    }
+
+    bool open_square() {
+        skip_space();
+        if (at_end() || source_[pos_] != '[') {
+            error("Expected '['.");
+            return false;
+        }
+        ++pos_;
+        return true;
+    }
+
+    bool close_square() {
+        skip_space();
+        if (at_end() || source_[pos_] != ']') {
+            error("Expected ']'.");
+            return false;
+        }
+        ++pos_;
+        return true;
+    }
+
+    bool parse_entry(std::vector<Node>& output) {
+        skip_space();
+        const std::size_t start = pos_;
+        while (!at_end() &&
+               (std::isalpha(static_cast<unsigned char>(source_[pos_])) || source_[pos_] == '_')) ++pos_;
+        if (start == pos_) {
+            error("Expected a content declaration after CONTENT.");
+            return false;
         }
 
-        if (is_identifier_start(current)) {
-            const std::size_t word_start = i;
-            while (i < source.size() && is_identifier_part(source[i])) {
-                ++i;
-            }
+        Node node;
+        node.kind = source_.substr(start, pos_ - start);
 
-            const std::string_view word = source.substr(word_start, i - word_start);
-            if (is_known_declaration(word)) {
-                record_declaration(word, source, i, result);
-            }
-            continue;
+        if (!number(node.id)) {
+            error("Expected a numeric identifier after " + node.kind + ".");
+            return false;
         }
 
-        ++i;
+        if (node.kind == "TEXT" || node.kind == "IMAGE" || node.kind == "AUDIO") {
+            if (!payload(node.payload)) return false;
+        } else if (node.kind == "VIDEO") {
+            if (!parse_video(node)) return false;
+        } else if (node.kind == "FOLDER" || node.kind == "ARCHIVE") {
+            if (node.kind == "FOLDER") {
+                skip_space();
+                if (!at_end() && source_[pos_] == ',') {
+                    ++pos_;
+                    if (!consume_word("NAME") || !quoted(node.name)) {
+                        error("Expected , NAME followed by a quoted folder name.");
+                        return false;
+                    }
+                }
+            }
+            if (!parse_container(node)) return false;
+        } else {
+            error("Unsupported declaration '" + node.kind + "' in this LPL draft.");
+            return false;
+        }
+
+        output.push_back(std::move(node));
+        return true;
     }
 
-    if (inside_string) {
-        result.valid = false;
-        result.errors.emplace_back("A quoted string was not closed.");
+    bool parse_video(Node& video) {
+        if (!open_square()) return false;
+        while (true) {
+            skip_space();
+            if (!at_end() && source_[pos_] == ']') break;
+            if (!consume_word("FRAME")) {
+                error("Expected FRAME inside VIDEO.");
+                return false;
+            }
+            Node frame;
+            frame.kind = "FRAME";
+            if (!number(frame.id) || !payload(frame.payload)) return false;
+            video.children.push_back(std::move(frame));
+            skip_space();
+            if (!at_end() && source_[pos_] == ';') ++pos_;
+        }
+        return close_square();
     }
 
-    if (brace_depth != 0) {
-        result.valid = false;
-        result.errors.emplace_back("A braced payload was not closed.");
+    bool parse_container(Node& container) {
+        if (!open_square()) return false;
+        while (true) {
+            skip_space();
+            if (!at_end() && source_[pos_] == ']') break;
+            if (!consume_word("SUBCONTENT")) {
+                error("Expected SUBCONTENT inside " + container.kind + ".");
+                return false;
+            }
+            int subcontent_id = 0;
+            if (!number(subcontent_id) || !open_square()) return false;
+            Node subcontent;
+            subcontent.kind = "SUBCONTENT";
+            subcontent.id = subcontent_id;
+            while (true) {
+                skip_space();
+                if (!at_end() && source_[pos_] == ']') break;
+                if (!consume_word("CONTENT")) {
+                    error("Expected CONTENT inside SUBCONTENT.");
+                    return false;
+                }
+                int content_id = 0;
+                if (!number(content_id)) {
+                    error("Expected a numeric identifier after CONTENT.");
+                    return false;
+                }
+                Node content;
+                content.kind = "CONTENT";
+                content.id = content_id;
+                if (!parse_entry(content.children)) return false;
+                subcontent.children.push_back(std::move(content));
+            }
+            if (!close_square()) return false;
+            container.children.push_back(std::move(subcontent));
+        }
+        return close_square();
     }
+};
 
-    if (!bracket_stack.empty()) {
-        result.valid = false;
-        result.errors.emplace_back("A square-bracket block was not closed.");
-    }
-
-    if (result.content_ids.empty()) {
-        result.valid = false;
-        result.errors.emplace_back("No CONTENT declaration was found.");
-    }
-
-    return result;
+void count_nodes(const Node& node, std::map<std::string, std::size_t>& counts) {
+    ++counts[node.kind];
+    for (const auto& child : node.children) count_nodes(child, counts);
 }
 
 void print_usage() {
-    std::cout
-        << "LPL structural checker 0.1.0\n"
-        << "Usage: lpl-check <file.lpl>\n"
-        << "       lpl-check --help\n";
+    std::cout << "LPL engine 0.2.0\n"
+              << "Usage: lpl <file.lpl>\n"
+              << "       lpl --help\n";
 }
 
 } // namespace
@@ -218,7 +267,6 @@ int main(int argc, char* argv[]) {
         print_usage();
         return 0;
     }
-
     if (argc != 2) {
         print_usage();
         return 2;
@@ -226,37 +274,30 @@ int main(int argc, char* argv[]) {
 
     const std::string path = argv[1];
     std::ifstream input(path, std::ios::binary);
-
     if (!input) {
         std::cerr << "Could not open file: " << path << '\n';
         return 2;
     }
 
-    const std::string source(
-        (std::istreambuf_iterator<char>(input)),
-        std::istreambuf_iterator<char>()
-    );
-
-    const CheckResult result = check_structure(source);
-
-    if (!result.valid) {
-        std::cerr << "LPL structure check: FAILED\n";
-        for (const auto& error : result.errors) {
-            std::cerr << "- " << error << '\n';
-        }
+    std::string source((std::istreambuf_iterator<char>(input)),
+                       std::istreambuf_iterator<char>());
+    Parser parser(std::move(source));
+    std::vector<Node> document;
+    if (!parser.parse(document)) {
+        std::cerr << "LPL parse: FAILED\n";
+        for (const auto& message : parser.errors()) std::cerr << "- " << message << '\n';
         return 1;
     }
 
-    std::cout << "LPL structure check: PASSED\n";
-    std::cout << "CONTENT declarations: " << result.content_ids.size() << '\n';
+    std::map<std::string, std::size_t> counts;
+    for (const auto& node : document) count_nodes(node, counts);
 
-    for (const auto& [name, count] : result.declaration_counts) {
-        std::cout << name << " declarations: " << count << '\n';
+    std::cout << "LPL parse: PASSED\n"
+              << "Top-level CONTENT entries: " << document.size() << '\n';
+    for (const auto& [kind, count] : counts) {
+        std::cout << kind << ": " << count << '\n';
     }
-
-    std::cout
-        << "This prototype checks basic structure only; it does not yet "
-        << "decode media or execute LPL instructions.\n";
-
+    std::cout << "The engine parsed the LPL structure and retained payload data in memory.\n";
+    std::cout << "Media decoding and command execution are not part of this version.\n";
     return 0;
 }
