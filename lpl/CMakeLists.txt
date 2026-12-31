@@ -17,3 +17,7 @@ endif()
 
 enable_testing()
 add_test(NAME lpl-check-help COMMAND lpl-check --help)
+add_test(
+    NAME lpl-check-nested-folder
+    COMMAND lpl-check "${CMAKE_CURRENT_SOURCE_DIR}/examples/nested-folder.lpl"
+)
