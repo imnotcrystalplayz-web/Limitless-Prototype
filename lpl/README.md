@@ -1,18 +1,22 @@
 # Limitless Prototype Language (LPL)
 
-LPL is a new language being developed for the Limitless Prototype ecosystem. Its syntax and semantics are designed independently; C++ is used only to implement its tools.
+LPL is a language being developed for the Limitless Prototype ecosystem. It has its own syntax. C++20 is used to implement the LPL engine; it is not the language written inside .lpl files.
 
-## Development status
+## Current engine
 
-This is the first implementation scaffold:
+Version 0.2.0 introduces the first LPL parser. It reads .lpl files and builds an in-memory structure from the syntax currently defined.
 
-- A C++20 structural checker for early LPL content files.
-- A written record of the syntax and rules established so far.
-- A place to develop the parser, language runtime, and later tools.
+Currently recognized structures:
 
-The checker is **not yet a complete LPL interpreter or engine**. It currently checks structural delimiters and recognizes known declaration headers. It does not decode media payloads or execute instructions.
+- CONTENT entries containing TEXT, IMAGE, or AUDIO payloads.
+- VIDEO entries containing numbered FRAME payloads.
+- Nested FOLDER and ARCHIVE containers using SUBCONTENT.
+- Folder names written with , NAME "..." .
+- Payload blocks are retained as text and are not interpreted as media bytes.
 
-## Build
+The parser follows the examples in the current language notes (spec/v0.1.md). It does not invent rules for undefined LPL features.
+
+## Run the engine
 
 Requirements: CMake 3.20+ and a C++20 compiler.
 
@@ -21,23 +25,25 @@ From this directory:
 ```sh
 cmake -S . -B build
 cmake --build build
+./build/lpl-engine path/to/file.lpl
 ```
 
-## Check an LPL file
+On Windows, run the generated lpl-engine.exe from the build configuration directory.
 
-```sh
-./build/lpl-check path/to/file.lpl
-```
+The engine reports whether the file parsed and prints a structure summary.
 
-On Windows, run `build\Debug\lpl-check.exe` or the corresponding configuration output.
+## What is not implemented yet
 
-## Design principles
+- Executing LPL commands (the command syntax and execution rules are not defined yet).
+- Decoding image, audio, or video payloads.
+- Reconstructing 3D content.
+- LP AI agent execution.
+- Reading every possible digital format through a finalized general representation.
 
-- LPL has its own syntax; it is not C++ with renamed keywords.
-- LPL must remain compatible with digital file types even when they do not have dedicated content structures.
-- The `.lpl` extension is for program-readable LPL files.
-- The `.lp` extension is for human-readable files.
-- The LP engine is intended to read Data Paths (DP) directly when needed.
-- User-defined syntax and rules are recorded before implementation decisions are made.
+## File roles
 
-See [the current language notes](spec/v0.1.md).
+- .lpl: program-readable LPL file used by the LP engine.
+- .lp: human-readable file.
+- DP: Data Path, handled directly by the LP ecosystem when that functionality is implemented.
+
+LPL remains a separate language. C++ is only the implementation language of this engine.
