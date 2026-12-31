@@ -1,0 +1,11 @@
+CONTENT 5
+FOLDER 1, NAME "Folder Test"
+[
+SUBCONTENT 1
+[
+IMAGE 27
+{
+Image's code here, take note even inside folder, image is still continuous, no starting over even from folder
+}
+]
+]
