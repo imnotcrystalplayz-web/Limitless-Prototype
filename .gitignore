@@ -1,5 +1,4 @@
-/target/
-**/*.rs.bk
+/build/
+/cmake-build-*/
 *.profraw
-criterion/
 .DS_Store
