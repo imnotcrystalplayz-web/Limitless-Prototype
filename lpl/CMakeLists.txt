@@ -21,3 +21,7 @@ add_test(
     NAME lpl-engine-nested-folder
     COMMAND lpl-engine "${CMAKE_CURRENT_SOURCE_DIR}/examples/nested-folder.lpl"
 )
+add_test(
+    NAME lpl-engine-content-types
+    COMMAND lpl-engine "${CMAKE_CURRENT_SOURCE_DIR}/examples/content-types.lpl"
+)
