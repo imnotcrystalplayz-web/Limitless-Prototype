@@ -1,0 +1,28 @@
+name: LPL C++ checks
+
+on:
+  push:
+    paths:
+      - "lpl/**"
+      - ".github/workflows/lpl.yml"
+  pull_request:
+    paths:
+      - "lpl/**"
+      - ".github/workflows/lpl.yml"
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Configure LPL
+        run: cmake -S lpl -B lpl/build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build LPL tools
+        run: cmake --build lpl/build --config Release
+
+      - name: Run LPL tests
+        run: ctest --test-dir lpl/build --output-on-failure
