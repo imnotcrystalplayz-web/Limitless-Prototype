@@ -1,0 +1,11 @@
+[package]
+name = "limitless-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+limitless-core = { path = "../limitless-core" }
+
+[lints]
+workspace = true
