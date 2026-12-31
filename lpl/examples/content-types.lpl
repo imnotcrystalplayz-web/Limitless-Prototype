@@ -1,0 +1,28 @@
+CONTENT 1
+TEXT 1
+{
+Hello from LPL.
+}
+
+CONTENT 2
+IMAGE 1
+{
+Image payload placeholder
+}
+
+CONTENT 3
+AUDIO 1
+{
+Audio payload placeholder
+}
+
+CONTENT 4
+VIDEO 1
+[
+FRAME 1
+{Frame one payload
+};
+FRAME 2
+{Frame two payload
+}
+]
