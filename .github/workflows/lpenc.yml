@@ -1,0 +1,32 @@
+name: LPENC C++ checks
+
+on:
+  push:
+    branches: [LP-Safe-Encryption]
+    paths:
+      - "lpenc/**"
+      - ".github/workflows/lpenc.yml"
+      - "docs/LPENC-v0.1.md"
+  pull_request:
+    paths:
+      - "lpenc/**"
+      - ".github/workflows/lpenc.yml"
+      - "docs/LPENC-v0.1.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install OpenSSL development files
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+      - name: Configure LPENC
+        run: cmake -S lpenc -B build/lpenc -DCMAKE_BUILD_TYPE=Release
+      - name: Build LPENC
+        run: cmake --build build/lpenc --config Release --parallel
+      - name: Run LPENC tests
+        run: ctest --test-dir build/lpenc --output-on-failure
