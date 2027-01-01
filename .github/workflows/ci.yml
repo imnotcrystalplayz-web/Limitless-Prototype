@@ -2,7 +2,7 @@ name: Rust CI
 
 on:
   push:
-    branches: [main, LP-Safe-Encryption]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
