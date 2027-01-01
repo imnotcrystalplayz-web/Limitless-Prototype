@@ -1,9 +1,10 @@
 //! Core research library for Limitless Prototype.
 //!
-//! This crate will host experiments in data representation, exact
-//! reconstruction, addressing, and storage efficiency. It makes no claim
-//! of infinite capacity; every prototype must document assumptions and
-//! measure its real resource costs.
+//! This crate hosts experiments in data representation, exact reconstruction,
+//! addressing, and storage efficiency. It makes no claim of infinite capacity;
+//! every prototype must document assumptions and measure its real resource costs.
+
+pub mod lpenc;
 
 /// Current research implementation version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
