@@ -5,6 +5,7 @@
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <utility>
 #include <openssl/evp.h>
 #include <openssl/rand.h>
 
